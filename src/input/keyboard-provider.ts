@@ -10,7 +10,7 @@ import type { InputProvider, InputState } from './input-manager.ts';
  */
 export class KeyboardProvider implements InputProvider {
   private keysPressed = new Set<string>();
-  private state: InputState = { moveX: 0, moveY: 0, interact: false, menu: false };
+  private state: InputState = { moveX: 0, moveY: 0, interact: false, menu: false, dash: false };
 
   constructor() {
     window.addEventListener('keydown', this.onKeyDown);
@@ -38,6 +38,7 @@ export class KeyboardProvider implements InputProvider {
     this.state.moveY = moveY;
     this.state.interact = this.keysPressed.has('Space');
     this.state.menu = this.keysPressed.has('Escape');
+    this.state.dash = this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight');
   }
 
   getState(): InputState {

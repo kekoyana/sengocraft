@@ -20,7 +20,7 @@ function isTouchDevice(): boolean {
  */
 export class TouchProvider implements InputProvider {
   private canvas: HTMLCanvasElement;
-  private state: InputState = { moveX: 0, moveY: 0, interact: false, menu: false };
+  private state: InputState = { moveX: 0, moveY: 0, interact: false, menu: false, dash: false };
   private active = false;
 
   // ジョイスティック
@@ -31,6 +31,10 @@ export class TouchProvider implements InputProvider {
   // ボタン
   private interactPressed = false;
   private interactTouchId: number | null = null;
+
+  // ダッシュボタン (トグル式)
+  private dashActive = false;
+  private dashTouchId: number | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -73,6 +77,19 @@ export class TouchProvider implements InputProvider {
     };
   }
 
+  /** ダッシュボタンの描画データを返す */
+  getDashButtonRenderData() {
+    if (!this.active) return null;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    return {
+      x: w - 80,
+      y: h - 170,
+      radius: TOUCH_BUTTON_RADIUS,
+      active: this.dashActive,
+    };
+  }
+
   private onTouchStart = (e: TouchEvent): void => {
     e.preventDefault();
     const rect = this.canvas.getBoundingClientRect();
@@ -81,6 +98,18 @@ export class TouchProvider implements InputProvider {
       const touch = e.changedTouches[i];
       const x = touch.clientX - rect.left;
       const y = touch.clientY - rect.top;
+
+      // ダッシュボタンのタッチ判定
+      const dashBtn = this.getDashButtonRenderData();
+      if (dashBtn) {
+        const ddx = x - dashBtn.x;
+        const ddy = y - dashBtn.y;
+        if (ddx * ddx + ddy * ddy <= dashBtn.radius * dashBtn.radius * 1.5) {
+          this.dashTouchId = touch.identifier;
+          this.dashActive = !this.dashActive; // トグル
+          continue;
+        }
+      }
 
       // インタラクトボタンのタッチ判定
       const btn = this.getButtonRenderData();
@@ -148,6 +177,10 @@ export class TouchProvider implements InputProvider {
         this.interactTouchId = null;
         this.interactPressed = false;
       }
+
+      if (touch.identifier === this.dashTouchId) {
+        this.dashTouchId = null;
+      }
     }
   };
 
@@ -172,6 +205,7 @@ export class TouchProvider implements InputProvider {
     }
 
     this.state.interact = this.interactPressed;
+    this.state.dash = this.dashActive;
   }
 
   getState(): InputState {

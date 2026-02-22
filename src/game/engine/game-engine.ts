@@ -268,11 +268,7 @@ export class GameEngine {
         }
       }
 
-      // メニューキー → UIトグル
-      if (input.menu && this.interactCooldown <= 0) {
-        this.interactCooldown = 0.3;
-        this.eventBus.emit('ui:toggle-inventory', undefined);
-      }
+      // メニュー/インベントリのトグルは GameScreen.tsx 側の keydown で処理
     }
 
     // プレイヤースタミナ回復 (採集中は回復しない)
@@ -334,6 +330,7 @@ export class GameEngine {
           this.resourceNodes.push(new ResourceNode(nodeData));
         }
         this.trackedChunkKeys.add(key);
+        this.renderer.invalidateMinimap();
       }
     }
 
@@ -406,6 +403,13 @@ export class GameEngine {
       this.inventory.getState().maxSlots
     );
     this.renderer.renderFameHud(this.fameSystem.getState());
+
+    // ミニマップ
+    this.renderer.renderMinimap(
+      this.loadedChunks,
+      this.player.data.position,
+      DAIMYO_LIST
+    );
 
     // 通知
     this.renderer.renderNotifications(this.notifications);

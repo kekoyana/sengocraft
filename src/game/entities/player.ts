@@ -8,6 +8,8 @@ import {
   PLAYER_SPEED,
   PLAYER_MAX_STAMINA,
   STAMINA_REGEN_RATE,
+  DASH_SPEED_MULTIPLIER,
+  DASH_STAMINA_COST,
   WORLD_WIDTH_TILES,
   WORLD_HEIGHT_TILES,
   TILE_SIZE,
@@ -53,7 +55,15 @@ export class PlayerEntity {
       worldManager
     );
 
-    const speed = this.data.speed * speedMod;
+    // ダッシュ判定: 移動中かつスタミナが残っている場合
+    const isDashing = input.dash && this.data.stamina > 0;
+    const dashMod = isDashing ? DASH_SPEED_MULTIPLIER : 1.0;
+
+    if (isDashing) {
+      this.data.stamina = Math.max(0, this.data.stamina - DASH_STAMINA_COST * dt);
+    }
+
+    const speed = this.data.speed * speedMod * dashMod;
     const newX = this.data.position.x + nx * speed * dt;
     const newY = this.data.position.y + ny * speed * dt;
 

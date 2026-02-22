@@ -8,6 +8,7 @@ export interface InputState {
   moveY: number;  // -1 to 1
   interact: boolean;
   menu: boolean;
+  dash: boolean;
 }
 
 /** 入力プロバイダーインターフェース */
@@ -19,7 +20,7 @@ export interface InputProvider {
 
 /** デフォルトの空入力状態 */
 function emptyState(): InputState {
-  return { moveX: 0, moveY: 0, interact: false, menu: false };
+  return { moveX: 0, moveY: 0, interact: false, menu: false, dash: false };
 }
 
 /**
@@ -51,6 +52,7 @@ export class InputManager {
       // ボタンは OR
       merged.interact = merged.interact || state.interact;
       merged.menu = merged.menu || state.menu;
+      merged.dash = merged.dash || state.dash;
     }
 
     // クランプ

@@ -11,10 +11,15 @@ import type { CraftCheckResult } from '../../game/systems/crafting-system.ts';
 import { InventoryScreen } from './InventoryScreen.tsx';
 import { CraftingScreen } from './CraftingScreen.tsx';
 import { DaimyoScreen } from './DaimyoScreen.tsx';
+import { MenuScreen } from './MenuScreen.tsx';
 
-type UIMode = 'game' | 'inventory' | 'crafting' | 'daimyo';
+type UIMode = 'game' | 'inventory' | 'crafting' | 'daimyo' | 'menu';
 
-export function GameScreen() {
+interface GameScreenProps {
+  onReturnToTitle: () => void;
+}
+
+export function GameScreen({ onReturnToTitle }: GameScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const [uiMode, setUiMode] = useState<UIMode>('game');
@@ -118,7 +123,10 @@ export function GameScreen() {
         });
       }
       if (e.code === 'Escape') {
-        setUiMode('game');
+        setUiMode((prev) => {
+          if (prev === 'game') return 'menu';
+          return 'game';
+        });
       }
     };
 
@@ -207,10 +215,21 @@ export function GameScreen() {
         />
       )}
 
+      {uiMode === 'menu' && (
+        <MenuScreen
+          onResume={handleCloseUI}
+          onReturnToTitle={() => {
+            engineRef.current?.stop();
+            engineRef.current = null;
+            onReturnToTitle();
+          }}
+        />
+      )}
+
       {/* 操作ヒント */}
       {uiMode === 'game' && (
         <div style={controlHintStyle}>
-          WASD:移動 / Space:採集・話す / E:持物 / C:合成
+          WASD:移動 / Shift:走る / Space:採集・話す / E:持物 / C:合成 / Esc:メニュー
         </div>
       )}
     </div>

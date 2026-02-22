@@ -117,6 +117,12 @@ export const PLAYER_MAX_STAMINA = 100;
 /** スタミナ自然回復速度 (ポイント/秒) */
 export const STAMINA_REGEN_RATE = 5;
 
+/** ダッシュ時の速度倍率 */
+export const DASH_SPEED_MULTIPLIER = 1.8;
+
+/** ダッシュ1秒あたりのスタミナ消費量 */
+export const DASH_STAMINA_COST = 12;
+
 /** インタラクション可能距離 (ピクセル) */
 export const INTERACTION_DISTANCE = 48;
 

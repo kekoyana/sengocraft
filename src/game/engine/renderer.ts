@@ -2,18 +2,22 @@
 // SengoCraft - Canvas 2Dレンダラー
 // ============================================================
 
-import type { Chunk, Point, GatheringState, FameState } from '../data/types.ts';
+import type { Chunk, Point, GatheringState, FameState, DaimyoDefinition } from '../data/types.ts';
 import { getRankDef } from '../systems/fame-system.ts';
 import { TileType } from '../data/types.ts';
 import { Camera } from './camera.ts';
 import { TileRenderer } from './tile-renderer.ts';
 import {
   TILE_SIZE,
+  CHUNK_SIZE,
   CHUNK_PIXEL_SIZE,
   WORLD_WIDTH_CHUNKS,
   WORLD_HEIGHT_CHUNKS,
+  WORLD_WIDTH_TILES,
+  WORLD_HEIGHT_TILES,
   JOYSTICK_OUTER_RADIUS,
   RESOURCE_NODE_RADIUS,
+  TILE_COLORS,
 } from '../data/constants.ts';
 import type { TouchProvider } from '../../input/touch-provider.ts';
 import type { ResourceNode } from '../entities/resource-node.ts';
@@ -206,6 +210,29 @@ export class Renderer {
       this.ctx.textAlign = 'start';
       this.ctx.textBaseline = 'alphabetic';
     }
+
+    const dashBtn = touchProvider.getDashButtonRenderData();
+    if (dashBtn) {
+      this.ctx.beginPath();
+      this.ctx.arc(dashBtn.x, dashBtn.y, dashBtn.radius, 0, Math.PI * 2);
+      this.ctx.fillStyle = dashBtn.active
+        ? 'rgba(100, 180, 255, 0.6)'
+        : 'rgba(100, 180, 255, 0.25)';
+      this.ctx.fill();
+      this.ctx.strokeStyle = dashBtn.active
+        ? 'rgba(255, 255, 255, 0.7)'
+        : 'rgba(255, 255, 255, 0.4)';
+      this.ctx.lineWidth = 2;
+      this.ctx.stroke();
+
+      this.ctx.fillStyle = '#FFFFFF';
+      this.ctx.font = '14px sans-serif';
+      this.ctx.textAlign = 'center';
+      this.ctx.textBaseline = 'middle';
+      this.ctx.fillText('走', dashBtn.x, dashBtn.y);
+      this.ctx.textAlign = 'start';
+      this.ctx.textBaseline = 'alphabetic';
+    }
   }
 
   /** スタミナバー */
@@ -292,6 +319,114 @@ export class Renderer {
 
     this.ctx.fillStyle = '#E0E0E0';
     this.ctx.fillText(`銭: ${state.money}`, x, y + 14);
+  }
+
+  /** ミニマップ描画 */
+  private minimapCache: ImageData | null = null;
+  private minimapDirty = true;
+
+  /** ミニマップキャッシュをクリア (チャンクロード時に呼ぶ) */
+  invalidateMinimap(): void {
+    this.minimapDirty = true;
+  }
+
+  renderMinimap(
+    chunks: Map<string, Chunk>,
+    playerPos: Point,
+    daimyos: DaimyoDefinition[]
+  ): void {
+    const MAP_W = 140;
+    const MAP_H = 175;
+    const margin = 8;
+    const mapX = this.canvas.width - MAP_W - margin;
+    const mapY = this.canvas.height - MAP_H - margin;
+
+    // 背景
+    this.ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    this.ctx.fillRect(mapX - 2, mapY - 2, MAP_W + 4, MAP_H + 4);
+
+    // タイルデータからミニマップを構築 (キャッシュ)
+    if (this.minimapDirty || !this.minimapCache) {
+      const imgData = this.ctx.createImageData(MAP_W, MAP_H);
+      const scaleX = WORLD_WIDTH_TILES / MAP_W;
+      const scaleY = WORLD_HEIGHT_TILES / MAP_H;
+
+      for (let py = 0; py < MAP_H; py++) {
+        for (let px = 0; px < MAP_W; px++) {
+          const tileX = Math.floor(px * scaleX);
+          const tileY = Math.floor(py * scaleY);
+          const cx = Math.floor(tileX / CHUNK_SIZE);
+          const cy = Math.floor(tileY / CHUNK_SIZE);
+          const chunk = chunks.get(`${cx},${cy}`);
+
+          let r = 26, g = 58, b = 92; // 海のデフォルト色
+          if (chunk) {
+            const localX = tileX - cx * CHUNK_SIZE;
+            const localY = tileY - cy * CHUNK_SIZE;
+            const tileType = chunk.tiles[localY * CHUNK_SIZE + localX];
+            const color = TILE_COLORS[tileType];
+            if (color) {
+              const num = parseInt(color.slice(1), 16);
+              r = (num >> 16) & 0xff;
+              g = (num >> 8) & 0xff;
+              b = num & 0xff;
+            }
+          }
+
+          const idx = (py * MAP_W + px) * 4;
+          imgData.data[idx] = r;
+          imgData.data[idx + 1] = g;
+          imgData.data[idx + 2] = b;
+          imgData.data[idx + 3] = 255;
+        }
+      }
+
+      this.minimapCache = imgData;
+      this.minimapDirty = false;
+    }
+
+    this.ctx.putImageData(this.minimapCache, mapX, mapY);
+
+    // 枠線
+    this.ctx.strokeStyle = '#4A6FA5';
+    this.ctx.lineWidth = 1;
+    this.ctx.strokeRect(mapX - 1, mapY - 1, MAP_W + 2, MAP_H + 2);
+
+    const worldW = WORLD_WIDTH_TILES * TILE_SIZE;
+    const worldH = WORLD_HEIGHT_TILES * TILE_SIZE;
+
+    // 大名の城マーカー
+    for (const d of daimyos) {
+      const dx = mapX + (d.position.x / WORLD_WIDTH_TILES) * MAP_W;
+      const dy = mapY + (d.position.y / WORLD_HEIGHT_TILES) * MAP_H;
+      this.ctx.fillStyle = d.color;
+      this.ctx.fillRect(dx - 2, dy - 2, 4, 4);
+      this.ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      this.ctx.lineWidth = 0.5;
+      this.ctx.strokeRect(dx - 2, dy - 2, 4, 4);
+    }
+
+    // カメラのビューポート表示
+    const vpX = mapX + (this.camera.x / worldW) * MAP_W;
+    const vpY = mapY + (this.camera.y / worldH) * MAP_H;
+    const vpW = (this.camera.viewportWidth / worldW) * MAP_W;
+    const vpH = (this.camera.viewportHeight / worldH) * MAP_H;
+    this.ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    this.ctx.lineWidth = 1;
+    this.ctx.strokeRect(vpX, vpY, vpW, vpH);
+
+    // プレイヤーマーカー
+    const plX = mapX + (playerPos.x / worldW) * MAP_W;
+    const plY = mapY + (playerPos.y / worldH) * MAP_H;
+    this.ctx.fillStyle = '#FFFFFF';
+    this.ctx.beginPath();
+    this.ctx.arc(plX, plY, 3, 0, Math.PI * 2);
+    this.ctx.fill();
+    this.ctx.strokeStyle = '#FFD700';
+    this.ctx.lineWidth = 1;
+    this.ctx.beginPath();
+    this.ctx.arc(plX, plY, 3, 0, Math.PI * 2);
+    this.ctx.stroke();
   }
 
   /** デバッグ情報を描画 */
