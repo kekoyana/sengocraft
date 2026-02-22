@@ -1,50 +1,74 @@
-# React + TypeScript + Vite
+# SengoCraft - 戦国クラフト
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+戦国時代を舞台にした2Dオープンワールド商人シミュレーションゲーム。
 
-Currently, two official plugins are available:
+## ゲーム概要
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+あなたは戦国時代の**御用聞き商人**。
+広大なオープンワールドを旅しながら素材を集め、アイテムを合成し、各地の大名の依頼を達成して**天下一の大商人**を目指せ!
 
-## Expanding the ESLint configuration
+## 遊び方
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
+### 1. 探索する
+マインクラフトのように広がるオープンワールドを自由に歩き回ろう。
+山岳、森林、平野、河川、海岸 - さまざまな地形にそれぞれの素材が眠っている。
 
-- Configure the top-level `parserOptions` property like this:
+### 2. 素材を集める
+- **採掘** - 山や洞窟で鉱石を掘り出す
+- **伐採** - 森で木材を切り出す
+- **採取** - 草原や森で薬草・染料・食材を集める
+- **釣り** - 川や海で魚を釣る
 
-```js
-export default tseslint.config({
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+### 3. アイテムを合成する
+集めた素材を組み合わせて、大名が求めるアイテムを作り出そう。
+- 鉄鉱石 + 木材 → 刀
+- 薬草 + 清水 → 傷薬
+- 金鉱石 + 漆 → 金蒔絵の盃
+- ...and more!
+
+### 4. 大名に納品する
+各地の城にいる大名に謁見し、依頼品を納品しよう。
+大名ごとに好みや求めるものが異なる。
+
+### 5. 名声を高める
+依頼を達成すると名声が上がり、商人としてのランクがアップ!
+より高難度・高報酬の依頼が解放され、さらなる高みを目指せる。
+
+## 商人ランク
+
+| ランク | 名称 | 必要名声 |
+|--------|------|----------|
+| 1 | 行商人 | 0 |
+| 2 | 町商人 | 100 |
+| 3 | 豪商 | 500 |
+| 4 | 御用商人 | 1500 |
+| 5 | 天下の大商人 | 5000 |
+
+## 対応環境
+
+- **PC**: Chrome / Firefox / Safari / Edge (最新版)
+- **スマホ**: iOS Safari / Android Chrome
+
+## 開発
+
+### セットアップ
+
+```bash
+npm install
+npm run dev
 ```
 
-- Replace `tseslint.configs.recommended` to `tseslint.configs.recommendedTypeChecked` or `tseslint.configs.strictTypeChecked`
-- Optionally add `...tseslint.configs.stylisticTypeChecked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and update the config:
+### 技術スタック
 
-```js
-// eslint.config.js
-import react from 'eslint-plugin-react'
+- TypeScript + React 18
+- Vite 6 (ビルド・開発サーバー)
+- HTML5 Canvas (2D描画エンジン)
 
-export default tseslint.config({
-  // Set the react version
-  settings: { react: { version: '18.3' } },
-  plugins: {
-    // Add the react plugin
-    react,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended rules
-    ...react.configs.recommended.rules,
-    ...react.configs['jsx-runtime'].rules,
-  },
-})
-```
+### コマンド
+
+| コマンド | 説明 |
+|----------|------|
+| `npm run dev` | 開発サーバー起動 (HMR) |
+| `npm run build` | プロダクションビルド |
+| `npm run preview` | ビルド結果プレビュー |
+| `npm run lint` | ESLint実行 |
