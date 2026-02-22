@@ -247,6 +247,57 @@ export interface NotificationMessage {
   color?: string;
 }
 
+// ── 依頼 (クエスト) ────────────────────────────────
+
+/** 依頼の難易度 */
+export type QuestDifficulty = 'E' | 'D' | 'C' | 'B' | 'A' | 'S';
+
+/** 依頼で要求するアイテム */
+export interface QuestRequirement {
+  itemId: string;
+  count: number;
+}
+
+/** 依頼データ */
+export interface Quest {
+  id: string;
+  daimyoId: string;
+  difficulty: QuestDifficulty;
+  description: string;
+  requirements: QuestRequirement[];
+  rewardFame: number;
+  rewardMoney: number;
+  deadline: number;     // 制限時間 (秒)
+  elapsed: number;      // 経過時間 (秒)
+}
+
+/** 大名の状態 */
+export interface DaimyoState {
+  id: string;
+  friendship: number;   // 0-100
+  quests: Quest[];       // アクティブ依頼 (最大3)
+}
+
+// ── 名声・ランク ────────────────────────────────
+
+/** 商人ランクID */
+export type MerchantRankId = 'apprentice' | 'peddler' | 'merchant' | 'wealthy' | 'purveyor' | 'grand';
+
+/** 商人ランク定義 */
+export interface MerchantRankDef {
+  id: MerchantRankId;
+  name: string;
+  fameRequired: number;
+  maxDifficulty: QuestDifficulty;
+}
+
+/** 名声・ランク状態 */
+export interface FameState {
+  fame: number;
+  money: number;
+  rankId: MerchantRankId;
+}
+
 /** イベント型マップ */
 export interface GameEventMap {
   'player:move': { position: Point; direction: Direction };
@@ -265,4 +316,10 @@ export interface GameEventMap {
   'notification': NotificationMessage;
   'ui:toggle-inventory': undefined;
   'ui:toggle-crafting': undefined;
+  'quest:accepted': { quest: Quest };
+  'quest:completed': { quest: Quest; daimyoId: string };
+  'quest:expired': { quest: Quest };
+  'fame:changed': FameState;
+  'rank:up': { newRank: MerchantRankDef; oldRank: MerchantRankDef };
+  'ui:open-daimyo': { daimyoId: string };
 }

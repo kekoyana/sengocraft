@@ -82,6 +82,9 @@ export class PlayerEntity {
       this.data.direction = moveY > 0 ? Direction.DOWN : Direction.UP;
     }
 
+    // 歩行アニメーション
+    this.updateWalkAnimation(dt, moved);
+
     return moved;
   }
 
@@ -102,44 +105,168 @@ export class PlayerEntity {
     return true;
   }
 
-  /** Canvas に描画 (Renderer が使用) */
+  /** 歩行アニメーション用カウンター */
+  private walkTimer = 0;
+
+  /** Canvas に描画 - 戦国商人風キャラクター */
   render(ctx: CanvasRenderingContext2D, camera: Camera): void {
     const screen = camera.worldToScreen(this.data.position.x, this.data.position.y);
-    const sprite = this.data.sprite;
+    const x = screen.x;
+    const y = screen.y;
+    const dir = this.data.direction;
 
-    ctx.fillStyle = sprite?.color ?? '#FF4444';
-    const size = sprite?.width ?? 24;
-    ctx.fillRect(
-      screen.x - size / 2,
-      screen.y - size / 2,
-      size,
-      size
-    );
+    // 歩行ボブ
+    const bob = Math.sin(this.walkTimer * 8) * 1.5;
+    const isMoving = this.walkTimer > 0;
 
-    // 方向インジケーター
-    ctx.fillStyle = '#FFFFFF';
-    const indicatorSize = 6;
-    let ix = screen.x;
-    let iy = screen.y;
-    switch (this.data.direction) {
-      case Direction.UP:
-        iy -= size / 2 - 2;
-        break;
+    ctx.save();
+    ctx.translate(x, y + bob);
+
+    // ── 影 ──
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 9, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ── 足 (歩行アニメーション) ──
+    const legSwing = isMoving ? Math.sin(this.walkTimer * 10) * 3 : 0;
+    ctx.fillStyle = '#3A3A3A';
+    // 左足
+    ctx.fillRect(-5 + legSwing, 6, 3, 6);
+    // 右足
+    ctx.fillRect(2 - legSwing, 6, 3, 6);
+
+    // ── 着物 (胴体) ──
+    // 外套 (羽織) - 紺色
+    ctx.fillStyle = '#1B3A5C';
+    ctx.beginPath();
+    ctx.moveTo(-9, -4);
+    ctx.lineTo(-10, 8);
+    ctx.lineTo(10, 8);
+    ctx.lineTo(9, -4);
+    ctx.closePath();
+    ctx.fill();
+
+    // 着物の内側 (えんじ色)
+    ctx.fillStyle = '#8B2252';
+    ctx.beginPath();
+    ctx.moveTo(-2, -3);
+    ctx.lineTo(-3, 7);
+    ctx.lineTo(3, 7);
+    ctx.lineTo(2, -3);
+    ctx.closePath();
+    ctx.fill();
+
+    // 帯 (金色)
+    ctx.fillStyle = '#C8A030';
+    ctx.fillRect(-9, 1, 18, 3);
+
+    // ── 腕 ──
+    const armSwing = isMoving ? Math.sin(this.walkTimer * 10) * 2 : 0;
+    ctx.fillStyle = '#1B3A5C';
+    // 左腕
+    ctx.fillRect(-12, -2 + armSwing, 4, 8);
+    // 右腕
+    ctx.fillRect(8, -2 - armSwing, 4, 8);
+
+    // 袖口
+    ctx.fillStyle = '#E8D8C0';
+    ctx.fillRect(-12, 4 + armSwing, 4, 2);
+    ctx.fillRect(8, 4 - armSwing, 4, 2);
+
+    // ── 荷物 (風呂敷包み) - 背中に ──
+    if (dir === Direction.UP || dir === Direction.LEFT) {
+      ctx.fillStyle = '#D4523A';
+      ctx.beginPath();
+      ctx.arc(4, -2, 5, 0, Math.PI * 2);
+      ctx.fill();
+      // 結び目
+      ctx.fillStyle = '#A03020';
+      ctx.beginPath();
+      ctx.moveTo(2, -6);
+      ctx.lineTo(4, -7);
+      ctx.lineTo(6, -6);
+      ctx.fill();
+    }
+
+    // ── 顔 ──
+    // 肌色
+    ctx.fillStyle = '#F0D0A0';
+    ctx.beginPath();
+    ctx.arc(0, -9, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 顔の向き別ディテール
+    switch (dir) {
       case Direction.DOWN:
-        iy += size / 2 - 2;
+        // 目
+        ctx.fillStyle = '#2A2A2A';
+        ctx.fillRect(-3, -10, 2, 2);
+        ctx.fillRect(1, -10, 2, 2);
+        // 口
+        ctx.fillStyle = '#C07060';
+        ctx.fillRect(-1, -7, 2, 1);
+        break;
+      case Direction.UP:
+        // 後頭部の髪
+        ctx.fillStyle = '#2A1A0A';
+        ctx.beginPath();
+        ctx.arc(0, -10, 5, Math.PI, Math.PI * 2);
+        ctx.fill();
         break;
       case Direction.LEFT:
-        ix -= size / 2 - 2;
+        // 横顔
+        ctx.fillStyle = '#2A2A2A';
+        ctx.fillRect(-3, -10, 2, 2);
+        ctx.fillStyle = '#C07060';
+        ctx.fillRect(-2, -7, 1, 1);
+        // 髪
+        ctx.fillStyle = '#2A1A0A';
+        ctx.beginPath();
+        ctx.arc(1, -10, 4, -0.5, Math.PI * 0.5);
+        ctx.fill();
         break;
       case Direction.RIGHT:
-        ix += size / 2 - 2;
+        ctx.fillStyle = '#2A2A2A';
+        ctx.fillRect(1, -10, 2, 2);
+        ctx.fillStyle = '#C07060';
+        ctx.fillRect(1, -7, 1, 1);
+        ctx.fillStyle = '#2A1A0A';
+        ctx.beginPath();
+        ctx.arc(-1, -10, 4, Math.PI * 0.5, Math.PI + 0.5);
+        ctx.fill();
         break;
     }
-    ctx.fillRect(
-      ix - indicatorSize / 2,
-      iy - indicatorSize / 2,
-      indicatorSize,
-      indicatorSize
-    );
+
+    // ── 笠 (菅笠) ──
+    ctx.fillStyle = '#C8B070';
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 9, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // 笠の上部
+    ctx.fillStyle = '#B8A060';
+    ctx.beginPath();
+    ctx.moveTo(0, -18);
+    ctx.lineTo(-7, -14);
+    ctx.lineTo(7, -14);
+    ctx.closePath();
+    ctx.fill();
+    // 笠の縁取り
+    ctx.strokeStyle = '#8A7040';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 9, 3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /** 歩行タイマー更新 (move から呼ぶ) */
+  updateWalkAnimation(dt: number, isMoving: boolean): void {
+    if (isMoving) {
+      this.walkTimer += dt;
+    } else {
+      this.walkTimer = 0;
+    }
   }
 }

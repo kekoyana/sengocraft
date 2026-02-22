@@ -6,12 +6,13 @@ import { useRef, useEffect, useCallback, useState } from 'react';
 import { GameEngine } from '../../game/engine/game-engine.ts';
 import { WorldManager } from '../../game/world/world-manager.ts';
 import { DEFAULT_SEED } from '../../game/data/constants.ts';
-import type { InventoryState, CraftRecipe, CraftStation } from '../../game/data/types.ts';
+import type { InventoryState, CraftRecipe, CraftStation, DaimyoState, FameState, Quest } from '../../game/data/types.ts';
 import type { CraftCheckResult } from '../../game/systems/crafting-system.ts';
 import { InventoryScreen } from './InventoryScreen.tsx';
 import { CraftingScreen } from './CraftingScreen.tsx';
+import { DaimyoScreen } from './DaimyoScreen.tsx';
 
-type UIMode = 'game' | 'inventory' | 'crafting';
+type UIMode = 'game' | 'inventory' | 'crafting' | 'daimyo';
 
 export function GameScreen() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -20,6 +21,9 @@ export function GameScreen() {
   const [inventoryState, setInventoryState] = useState<InventoryState | null>(
     null
   );
+  const [activeDaimyoId, setActiveDaimyoId] = useState<string | null>(null);
+  const [daimyoState, setDaimyoState] = useState<DaimyoState | null>(null);
+  const [fameState, setFameState] = useState<FameState | null>(null);
 
   // インベントリ状態を更新するヘルパー
   const refreshInventory = useCallback(() => {
@@ -27,6 +31,14 @@ export function GameScreen() {
     if (engine) {
       setInventoryState(engine.inventory.getState());
     }
+  }, []);
+
+  // 大名画面を更新するヘルパー
+  const refreshDaimyo = useCallback((daimyoId: string) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    setDaimyoState(engine.getDaimyoState(daimyoId) ?? null);
+    setFameState(engine.getFameState());
   }, []);
 
   const initEngine = useCallback(() => {
@@ -56,6 +68,14 @@ export function GameScreen() {
 
     engine.eventBus.on('inventory:changed', () => {
       refreshInventory();
+    });
+
+    // 大名画面を開くイベント
+    engine.eventBus.on('ui:open-daimyo', ({ daimyoId }) => {
+      setActiveDaimyoId(daimyoId);
+      setDaimyoState(engine.getDaimyoState(daimyoId) ?? null);
+      setFameState(engine.getFameState());
+      setUiMode('daimyo');
     });
 
     engine.start();
@@ -133,6 +153,22 @@ export function GameScreen() {
     []
   );
 
+  const handleCompleteQuest = useCallback(
+    (questId: string) => {
+      const engine = engineRef.current;
+      if (!engine || !activeDaimyoId) return;
+      engine.completeQuest(questId);
+      refreshDaimyo(activeDaimyoId);
+    },
+    [activeDaimyoId, refreshDaimyo]
+  );
+
+  const handleCanCompleteQuest = useCallback((quest: Quest): boolean => {
+    const engine = engineRef.current;
+    if (!engine) return false;
+    return engine.canCompleteQuest(quest);
+  }, []);
+
   return (
     <div style={{ position: 'relative', width: '100vw', height: '100vh' }}>
       <canvas
@@ -160,10 +196,21 @@ export function GameScreen() {
         />
       )}
 
+      {uiMode === 'daimyo' && activeDaimyoId && daimyoState && fameState && (
+        <DaimyoScreen
+          daimyoId={activeDaimyoId}
+          daimyoState={daimyoState}
+          fameState={fameState}
+          canCompleteQuest={handleCanCompleteQuest}
+          onCompleteQuest={handleCompleteQuest}
+          onClose={handleCloseUI}
+        />
+      )}
+
       {/* 操作ヒント */}
       {uiMode === 'game' && (
         <div style={controlHintStyle}>
-          WASD:移動 / Space:採集 / E:持物 / C:合成
+          WASD:移動 / Space:採集・話す / E:持物 / C:合成
         </div>
       )}
     </div>

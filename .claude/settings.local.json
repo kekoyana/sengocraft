@@ -11,7 +11,8 @@
       "Bash(git -C /home/kekoyana/work/_work/sengocraft diff HEAD src/)",
       "Bash(git -C /home/kekoyana/work/_work/sengocraft status --short | head -30)",
       "Bash(git -C /home/kekoyana/work/_work/sengocraft show 3d805eb --stat | head -50)",
-      "Bash(git -C /home/kekoyana/work/_work/sengocraft ls-tree -r 3d805eb src/ | head -50)"
+      "Bash(git -C /home/kekoyana/work/_work/sengocraft ls-tree -r 3d805eb src/ | head -50)",
+      "Bash(find /home/kekoyana/work/_work/sengocraft/src/ui -type f -name \"*.tsx\" | xargs ls -lh)"
     ]
   }
 }

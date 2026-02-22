@@ -2,7 +2,7 @@
 // SengoCraft - メインゲームエンジン
 // ============================================================
 
-import type { Chunk, CraftRecipe, CraftStation, NotificationMessage } from '../data/types.ts';
+import type { Chunk, CraftRecipe, CraftStation, NotificationMessage, DaimyoState, FameState, Quest } from '../data/types.ts';
 import {
   TILE_SIZE,
   WORLD_WIDTH_TILES,
@@ -19,11 +19,15 @@ import { KeyboardProvider } from '../../input/keyboard-provider.ts';
 import { TouchProvider } from '../../input/touch-provider.ts';
 import { PlayerEntity } from '../entities/player.ts';
 import { ResourceNode } from '../entities/resource-node.ts';
+import { DaimyoNpc } from '../entities/daimyo-npc.ts';
 import { Inventory } from '../systems/inventory.ts';
 import { GatheringSystem } from '../systems/gathering-system.ts';
 import { CraftingSystem } from '../systems/crafting-system.ts';
+import { QuestSystem } from '../systems/quest-system.ts';
+import { FameSystem } from '../systems/fame-system.ts';
 import type { CraftCheckResult } from '../systems/crafting-system.ts';
 import type { WorldManager } from '../world/world-manager.ts';
+import { DAIMYO_LIST } from '../world/japan-template.ts';
 
 /** 通知エントリ */
 interface NotificationEntry {
@@ -51,6 +55,12 @@ export class GameEngine {
   private notifications: NotificationEntry[] = [];
   private interactCooldown = 0;
 
+  // Phase 6: 大名・依頼・名声
+  readonly questSystem: QuestSystem;
+  readonly fameSystem: FameSystem;
+  private daimyoNpcs: DaimyoNpc[] = [];
+  private nearbyDaimyo: DaimyoNpc | null = null;
+
   /** ワールドマネージャー */
   private worldManager: WorldManager | null = null;
 
@@ -75,6 +85,11 @@ export class GameEngine {
     this.inventory = new Inventory();
     this.gatheringSystem = new GatheringSystem();
     this.craftingSystem = new CraftingSystem();
+    this.questSystem = new QuestSystem();
+    this.fameSystem = new FameSystem();
+
+    // 大名NPCを生成
+    this.daimyoNpcs = DAIMYO_LIST.map((d) => new DaimyoNpc(d));
 
     this.camera.followTarget(this.player.data.position);
 
@@ -86,11 +101,23 @@ export class GameEngine {
         remaining: NOTIFICATION_DURATION,
       });
     });
+
+    // ランクアップ通知
+    this.eventBus.on('rank:up', ({ newRank }) => {
+      this.eventBus.emit('notification', {
+        text: `ランクアップ！ → ${newRank.name}`,
+        color: '#FFD700',
+      });
+    });
+
+    // 初期依頼を生成
+    this.questSystem.refreshQuests(this.fameSystem.getState().rankId);
   }
 
   /** ワールドマネージャーを設定 */
   setWorldManager(wm: WorldManager): void {
     this.worldManager = wm;
+    this.renderer.setWorldSeed(wm.seed);
   }
 
   /** ゲーム開始 */
@@ -135,6 +162,48 @@ export class GameEngine {
     return this.craftingSystem.craft(recipe, this.inventory, this.eventBus);
   }
 
+  // ── 依頼・名声API (React UIから呼ばれる) ─────────────────
+
+  /** 大名の状態を取得 */
+  getDaimyoState(daimyoId: string): DaimyoState | undefined {
+    return this.questSystem.getDaimyoState(daimyoId);
+  }
+
+  /** 全大名の状態を取得 */
+  getAllDaimyoStates(): DaimyoState[] {
+    return this.questSystem.getAllDaimyoStates();
+  }
+
+  /** 名声・ランク状態 */
+  getFameState(): FameState {
+    return this.fameSystem.getState();
+  }
+
+  /** 依頼を完了 */
+  completeQuest(questId: string): boolean {
+    const result = this.questSystem.completeQuest(
+      questId,
+      this.inventory,
+      this.fameSystem,
+      this.eventBus
+    );
+    if (result) {
+      // 依頼を補充
+      this.questSystem.refreshQuests(this.fameSystem.getState().rankId);
+    }
+    return result;
+  }
+
+  /** 指定の依頼が完了可能か確認 */
+  canCompleteQuest(quest: Quest): boolean {
+    for (const req of quest.requirements) {
+      if (this.inventory.countItem(req.itemId) < req.count) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   // ── 更新・描画 ─────────────────────────────────────────
 
   private update = (dt: number): void => {
@@ -149,6 +218,8 @@ export class GameEngine {
 
     // 採集システム更新
     if (this.gatheringSystem.isGathering()) {
+      // 採集中: 歩行アニメーション停止
+      this.player.updateWalkAnimation(dt, false);
       // 採集中: 移動入力があればキャンセル
       if (Math.abs(input.moveX) > 0.3 || Math.abs(input.moveY) > 0.3) {
         this.gatheringSystem.cancel(this.eventBus);
@@ -172,19 +243,28 @@ export class GameEngine {
         }
       }
 
-      // インタラクトキー → 採集開始
+      // インタラクトキー → 大名NPCまたは採集
       if (input.interact && this.interactCooldown <= 0) {
         this.interactCooldown = 0.3;
-        const nearestNode = this.gatheringSystem.findNearestNode(
-          this.player.data.position,
-          this.resourceNodes
-        );
-        if (nearestNode) {
-          this.gatheringSystem.startGathering(
-            nearestNode,
-            this.player,
-            this.eventBus
+
+        // 大名NPCが近くにいれば依頼画面を開く
+        if (this.nearbyDaimyo) {
+          this.eventBus.emit('ui:open-daimyo', {
+            daimyoId: this.nearbyDaimyo.def.id,
+          });
+        } else {
+          // 資源ノードで採集開始
+          const nearestNode = this.gatheringSystem.findNearestNode(
+            this.player.data.position,
+            this.resourceNodes
           );
+          if (nearestNode) {
+            this.gatheringSystem.startGathering(
+              nearestNode,
+              this.player,
+              this.eventBus
+            );
+          }
         }
       }
 
@@ -219,6 +299,21 @@ export class GameEngine {
     for (const node of this.resourceNodes) {
       node.update(dt);
     }
+
+    // 大名NPC近接判定
+    this.nearbyDaimyo = null;
+    for (const npc of this.daimyoNpcs) {
+      if (npc.isPlayerNearby(this.player.data.position)) {
+        this.nearbyDaimyo = npc;
+        break;
+      }
+    }
+
+    // 依頼タイマー更新
+    this.questSystem.update(dt, this.eventBus);
+
+    // タイルアニメーション更新
+    this.renderer.tickTiles(dt);
 
     // 通知の消化
     this.notifications = this.notifications.filter((n) => {
@@ -268,6 +363,16 @@ export class GameEngine {
       node.render(this.renderer.getContext(), this.camera);
     }
 
+    // 大名NPC描画
+    for (const npc of this.daimyoNpcs) {
+      npc.render(this.renderer.getContext(), this.camera);
+    }
+
+    // 近くの大名にインタラクションヒント
+    if (this.nearbyDaimyo && !this.gatheringSystem.isGathering()) {
+      this.nearbyDaimyo.renderInteractHint(this.renderer.getContext(), this.camera);
+    }
+
     // プレイヤー描画
     this.player.render(this.renderer.getContext(), this.camera);
 
@@ -300,6 +405,7 @@ export class GameEngine {
       this.inventory.getUsedSlots(),
       this.inventory.getState().maxSlots
     );
+    this.renderer.renderFameHud(this.fameSystem.getState());
 
     // 通知
     this.renderer.renderNotifications(this.notifications);

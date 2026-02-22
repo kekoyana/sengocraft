@@ -2,14 +2,14 @@
 // SengoCraft - Canvas 2Dレンダラー
 // ============================================================
 
-import type { Chunk, Point, GatheringState } from '../data/types.ts';
+import type { Chunk, Point, GatheringState, FameState } from '../data/types.ts';
+import { getRankDef } from '../systems/fame-system.ts';
 import { TileType } from '../data/types.ts';
 import { Camera } from './camera.ts';
+import { TileRenderer } from './tile-renderer.ts';
 import {
   TILE_SIZE,
-  CHUNK_SIZE,
   CHUNK_PIXEL_SIZE,
-  TILE_COLORS,
   WORLD_WIDTH_CHUNKS,
   WORLD_HEIGHT_CHUNKS,
   JOYSTICK_OUTER_RADIUS,
@@ -35,11 +35,23 @@ export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private canvas: HTMLCanvasElement;
   private camera: Camera;
+  private tileRenderer: TileRenderer;
 
   constructor(canvas: HTMLCanvasElement, camera: Camera) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
     this.camera = camera;
+    this.tileRenderer = new TileRenderer();
+  }
+
+  /** TileRenderer のシード値を設定 */
+  setWorldSeed(seed: number): void {
+    this.tileRenderer.setSeed(seed);
+  }
+
+  /** タイルアニメーション更新 */
+  tickTiles(dt: number): void {
+    this.tileRenderer.tick(dt);
   }
 
   /** Canvas コンテキストを公開 */
@@ -53,7 +65,7 @@ export class Renderer {
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  /** チャンクを描画 */
+  /** チャンクを描画 (TileRendererによるリッチ描画) */
   renderChunk(chunk: Chunk): void {
     const baseX = chunk.cx * CHUNK_PIXEL_SIZE - this.camera.x;
     const baseY = chunk.cy * CHUNK_PIXEL_SIZE - this.camera.y;
@@ -67,27 +79,14 @@ export class Renderer {
       return;
     }
 
-    for (let ty = 0; ty < CHUNK_SIZE; ty++) {
-      for (let tx = 0; tx < CHUNK_SIZE; tx++) {
-        const tileType = chunk.tiles[ty * CHUNK_SIZE + tx];
-        const color = TILE_COLORS[tileType] ?? '#FF00FF';
-
-        const screenX = baseX + tx * TILE_SIZE;
-        const screenY = baseY + ty * TILE_SIZE;
-
-        if (
-          screenX + TILE_SIZE < 0 ||
-          screenX > this.canvas.width ||
-          screenY + TILE_SIZE < 0 ||
-          screenY > this.canvas.height
-        ) {
-          continue;
-        }
-
-        this.ctx.fillStyle = color;
-        this.ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
-      }
-    }
+    this.tileRenderer.renderChunk(
+      this.ctx,
+      chunk.tiles,
+      chunk.cx,
+      chunk.cy,
+      baseX,
+      baseY
+    );
   }
 
   /** 複数チャンクを描画 */
@@ -279,6 +278,20 @@ export class Renderer {
     this.ctx.globalAlpha = 1.0;
     this.ctx.textAlign = 'start';
     this.ctx.textBaseline = 'alphabetic';
+  }
+
+  /** 名声・ランク・所持金HUD */
+  renderFameHud(state: FameState): void {
+    const x = this.canvas.width - 136;
+    const y = 58;
+    const rank = getRankDef(state.rankId);
+
+    this.ctx.fillStyle = '#FFD700';
+    this.ctx.font = '10px monospace';
+    this.ctx.fillText(`${rank.name} | 名声:${state.fame}`, x, y);
+
+    this.ctx.fillStyle = '#E0E0E0';
+    this.ctx.fillText(`銭: ${state.money}`, x, y + 14);
   }
 
   /** デバッグ情報を描画 */
