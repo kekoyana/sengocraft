@@ -167,3 +167,28 @@ export const MAX_STACK_SIZE = 99;
 
 /** 通知の表示時間 (秒) */
 export const NOTIFICATION_DURATION = 3.0;
+
+// ── 昼夜サイクル関連 ─────────────────────────────────
+
+/** 1ゲーム日のリアル秒数 (20分) */
+export const GAME_DAY_REAL_SECONDS = 1200;
+
+/** ゲーム開始時刻 (朝) */
+export const GAME_START_TIME = 0.3;
+
+// ── セーブ/ロード関連 ─────────────────────────────────
+
+/** セーブデータのバージョン */
+export const SAVE_DATA_VERSION = 1;
+
+/** セーブスロット数 */
+export const SAVE_SLOT_COUNT = 3;
+
+/** LocalStorage キーのプレフィックス */
+export const SAVE_KEY_PREFIX = 'sengocraft_save_';
+
+/** オートセーブスロット番号 */
+export const AUTOSAVE_SLOT = 0;
+
+/** エンディング到達ランクID */
+export const ENDING_RANK_ID = 'grand';

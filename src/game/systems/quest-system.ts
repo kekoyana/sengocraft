@@ -85,8 +85,8 @@ const DIFFICULTY_CONFIG: Record<QuestDifficulty, {
   D: { fameMin: 30, fameMax: 50, moneyMin: 150, moneyMax: 300, deadlineMin: 300, deadlineMax: 600, requiredRank: 'peddler' },
   C: { fameMin: 60, fameMax: 100, moneyMin: 400, moneyMax: 700, deadlineMin: 300, deadlineMax: 420, requiredRank: 'merchant' },
   B: { fameMin: 120, fameMax: 200, moneyMin: 800, moneyMax: 1500, deadlineMin: 300, deadlineMax: 420, requiredRank: 'wealthy' },
-  A: { fameMin: 250, fameMax: 400, moneyMin: 2000, moneyMax: 3500, deadlineMin: 180, deadlineMax: 300, requiredRank: 'purveyor' },
-  S: { fameMin: 500, fameMax: 1000, moneyMin: 5000, moneyMax: 10000, deadlineMin: 180, deadlineMax: 300, requiredRank: 'grand' },
+  A: { fameMin: 250, fameMax: 400, moneyMin: 1800, moneyMax: 3000, deadlineMin: 180, deadlineMax: 300, requiredRank: 'purveyor' },
+  S: { fameMin: 500, fameMax: 1000, moneyMin: 3500, moneyMax: 7000, deadlineMin: 180, deadlineMax: 300, requiredRank: 'grand' },
 };
 
 /** 難易度の順序 */
@@ -267,5 +267,17 @@ export class QuestSystem {
   /** 大名の依頼一覧を取得 */
   getQuestsForDaimyo(daimyoId: string): Quest[] {
     return this.daimyoStates.get(daimyoId)?.quests ?? [];
+  }
+
+  /** 状態を復元 (ロード用) */
+  setState(daimyoStates: DaimyoState[]): void {
+    this.daimyoStates.clear();
+    for (const state of daimyoStates) {
+      this.daimyoStates.set(state.id, {
+        id: state.id,
+        friendship: state.friendship,
+        quests: state.quests.map((q) => ({ ...q, requirements: q.requirements.map((r) => ({ ...r })) })),
+      });
+    }
   }
 }

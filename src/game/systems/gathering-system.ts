@@ -2,7 +2,7 @@
 // SengoCraft - 採集システム
 // ============================================================
 
-import type { GatheringState, Point } from '../data/types.ts';
+import type { GatheringState, Point, TimeOfDay } from '../data/types.ts';
 import { INTERACTION_DISTANCE } from '../data/constants.ts';
 import { ResourceNode } from '../entities/resource-node.ts';
 import { PlayerEntity } from '../entities/player.ts';
@@ -29,13 +29,22 @@ export class GatheringSystem {
   /** プレイヤー位置から最も近い採集可能ノードを取得 */
   findNearestNode(
     playerPos: Point,
-    nodes: ResourceNode[]
+    nodes: ResourceNode[],
+    currentTimeOfDay?: TimeOfDay
   ): ResourceNode | null {
     let nearest: ResourceNode | null = null;
     let nearestDist = this.interactDistSq;
 
     for (const node of nodes) {
       if (node.data.depleted) continue;
+
+      // 時間帯制限チェック
+      if (currentTimeOfDay) {
+        const itemDef = node.getItemDef();
+        if (itemDef?.timeRestriction && itemDef.timeRestriction !== currentTimeOfDay) {
+          continue;
+        }
+      }
 
       const dist = distanceSq(playerPos, node.data.position);
       if (dist < nearestDist) {
@@ -51,12 +60,22 @@ export class GatheringSystem {
   startGathering(
     node: ResourceNode,
     player: PlayerEntity,
-    eventBus: EventBus
+    eventBus: EventBus,
+    currentTimeOfDay?: TimeOfDay
   ): boolean {
     if (this.gathering) return false;
 
     const itemDef = node.getItemDef();
     if (!itemDef) return false;
+
+    // 時間帯制限チェック
+    if (currentTimeOfDay && itemDef.timeRestriction && itemDef.timeRestriction !== currentTimeOfDay) {
+      eventBus.emit('notification', {
+        text: 'この素材は今の時間帯では採れない',
+        color: '#FF9800',
+      });
+      return false;
+    }
 
     // スタミナチェック
     if (player.data.stamina < itemDef.staminaCost) {

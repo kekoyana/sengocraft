@@ -5,21 +5,33 @@
 import { useRef, useEffect, useCallback, useState } from 'react';
 import { GameEngine } from '../../game/engine/game-engine.ts';
 import { WorldManager } from '../../game/world/world-manager.ts';
-import { DEFAULT_SEED } from '../../game/data/constants.ts';
-import type { InventoryState, CraftRecipe, CraftStation, DaimyoState, FameState, Quest } from '../../game/data/types.ts';
+import { DEFAULT_SEED, AUTOSAVE_SLOT } from '../../game/data/constants.ts';
+import type { InventoryState, CraftRecipe, CraftStation, DaimyoState, FameState, Quest, SaveData } from '../../game/data/types.ts';
 import type { CraftCheckResult } from '../../game/systems/crafting-system.ts';
+import { saveGame, loadGame } from '../../game/systems/save-system.ts';
 import { InventoryScreen } from './InventoryScreen.tsx';
 import { CraftingScreen } from './CraftingScreen.tsx';
 import { DaimyoScreen } from './DaimyoScreen.tsx';
 import { MenuScreen } from './MenuScreen.tsx';
+import { SaveLoadScreen } from './SaveLoadScreen.tsx';
 
-type UIMode = 'game' | 'inventory' | 'crafting' | 'daimyo' | 'menu';
+type UIMode = 'game' | 'inventory' | 'crafting' | 'daimyo' | 'menu' | 'save' | 'load';
+
+interface EndingData {
+  playTime: number;
+  dayCount: number;
+  fame: number;
+  money: number;
+  rankName: string;
+}
 
 interface GameScreenProps {
   onReturnToTitle: () => void;
+  onEnding?: (data: EndingData) => void;
+  initialLoadData?: import('../../game/data/types.ts').SaveData;
 }
 
-export function GameScreen({ onReturnToTitle }: GameScreenProps) {
+export function GameScreen({ onReturnToTitle, onEnding, initialLoadData }: GameScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const [uiMode, setUiMode] = useState<UIMode>('game');
@@ -46,19 +58,31 @@ export function GameScreen({ onReturnToTitle }: GameScreenProps) {
     setFameState(engine.getFameState());
   }, []);
 
-  const initEngine = useCallback(() => {
+  /** エンジンを初期化 (seed指定可能、loadData指定でロード) */
+  const initEngine = useCallback((seed = DEFAULT_SEED, loadData?: SaveData) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+
+    // 既存エンジンを停止
+    if (engineRef.current) {
+      engineRef.current.stop();
+      engineRef.current = null;
+    }
 
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 
     const engine = new GameEngine(canvas);
-    const worldManager = new WorldManager(DEFAULT_SEED);
+    const worldManager = new WorldManager(seed);
 
-    const spawn = worldManager.getSpawnPosition();
-    engine.setPlayerPosition(spawn.x, spawn.y);
-    engine.setWorldManager(worldManager);
+    if (loadData) {
+      engine.setWorldManager(worldManager);
+      engine.loadSaveData(loadData);
+    } else {
+      const spawn = worldManager.getSpawnPosition();
+      engine.setPlayerPosition(spawn.x, spawn.y);
+      engine.setWorldManager(worldManager);
+    }
 
     // UIイベントリスン
     engine.eventBus.on('ui:toggle-inventory', () => {
@@ -83,12 +107,31 @@ export function GameScreen({ onReturnToTitle }: GameScreenProps) {
       setUiMode('daimyo');
     });
 
+    // オートセーブ: 夜突入時
+    engine.eventBus.on('save:autosave', () => {
+      const data = engine.getSaveData();
+      saveGame(AUTOSAVE_SLOT, data);
+    });
+
+    // エンディング判定
+    engine.eventBus.on('game:ending', (data) => {
+      onEnding?.(data);
+    });
+
     engine.start();
     engineRef.current = engine;
-  }, [refreshInventory]);
+  }, [refreshInventory, onEnding]);
+
+  // initialLoadData を ref で保持 (useEffect の依存関係から除外)
+  const initialLoadDataRef = useRef(initialLoadData);
 
   useEffect(() => {
-    initEngine();
+    const loadData = initialLoadDataRef.current;
+    if (loadData) {
+      initEngine(loadData.seed, loadData);
+    } else {
+      initEngine();
+    }
 
     const handleResize = () => {
       const canvas = canvasRef.current;
@@ -177,6 +220,23 @@ export function GameScreen({ onReturnToTitle }: GameScreenProps) {
     return engine.canCompleteQuest(quest);
   }, []);
 
+  // セーブ処理
+  const handleSave = useCallback((slot: number) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const data = engine.getSaveData();
+    saveGame(slot, data);
+    setUiMode('game');
+  }, []);
+
+  // ロード処理
+  const handleLoad = useCallback((slot: number) => {
+    const data = loadGame(slot);
+    if (!data) return;
+    initEngine(data.seed, data);
+    setUiMode('game');
+  }, [initEngine]);
+
   return (
     <div style={{ position: 'relative', width: '100vw', height: '100vh' }}>
       <canvas
@@ -218,11 +278,22 @@ export function GameScreen({ onReturnToTitle }: GameScreenProps) {
       {uiMode === 'menu' && (
         <MenuScreen
           onResume={handleCloseUI}
+          onSave={() => setUiMode('save')}
+          onLoad={() => setUiMode('load')}
           onReturnToTitle={() => {
             engineRef.current?.stop();
             engineRef.current = null;
             onReturnToTitle();
           }}
+        />
+      )}
+
+      {(uiMode === 'save' || uiMode === 'load') && (
+        <SaveLoadScreen
+          mode={uiMode}
+          onSave={handleSave}
+          onLoad={handleLoad}
+          onClose={() => setUiMode('menu')}
         />
       )}
 

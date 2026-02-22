@@ -2,14 +2,35 @@
 // SengoCraft - タイトル画面
 // ============================================================
 
-import { useState } from 'react';
+import { useState, useEffect, memo } from 'react';
+import type { SaveData } from '../../game/data/types.ts';
+import { getSaveSlots, loadGame } from '../../game/systems/save-system.ts';
 
 interface TitleScreenProps {
   onStartGame: () => void;
+  onContinueGame?: (data: SaveData) => void;
 }
 
-export function TitleScreen({ onStartGame }: TitleScreenProps) {
+export const TitleScreen = memo(function TitleScreen({ onStartGame, onContinueGame }: TitleScreenProps) {
   const [hovered, setHovered] = useState<string | null>(null);
+  const [latestSaveSlot, setLatestSaveSlot] = useState<number | null>(null);
+
+  useEffect(() => {
+    const slots = getSaveSlots();
+    const existingSlots = slots.filter((s) => s.exists && s.timestamp);
+    if (existingSlots.length > 0) {
+      existingSlots.sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+      setLatestSaveSlot(existingSlots[0].slot);
+    }
+  }, []);
+
+  const handleContinue = () => {
+    if (latestSaveSlot === null) return;
+    const data = loadGame(latestSaveSlot);
+    if (data && onContinueGame) {
+      onContinueGame(data);
+    }
+  };
 
   return (
     <div style={containerStyle}>
@@ -44,17 +65,31 @@ export function TitleScreen({ onStartGame }: TitleScreenProps) {
           >
             新しい旅を始める
           </button>
+
+          {latestSaveSlot !== null && onContinueGame && (
+            <button
+              onClick={handleContinue}
+              onMouseEnter={() => setHovered('continue')}
+              onMouseLeave={() => setHovered(null)}
+              style={{
+                ...menuBtnStyle,
+                ...(hovered === 'continue' ? menuBtnHoverStyle : {}),
+              }}
+            >
+              続きから
+            </button>
+          )}
         </div>
 
         {/* バージョン */}
-        <div style={versionStyle}>v0.6.0 - Phase 7</div>
+        <div style={versionStyle}>v0.9.0 - Phase 9</div>
       </div>
 
       {/* 下部装飾線 */}
       <div style={bottomBorderStyle} />
     </div>
   );
-}
+});
 
 // ── スタイル ─────────────────────────────────────────
 

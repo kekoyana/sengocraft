@@ -2,7 +2,7 @@
 // SengoCraft - 資源ノードエンティティ
 // ============================================================
 
-import type { ResourceNodeData } from '../data/types.ts';
+import type { ResourceNodeData, TimeOfDay } from '../data/types.ts';
 import type { ItemDefinition } from '../data/types.ts';
 import { BiomeType, ToolType } from '../data/types.ts';
 import { RESOURCE_NODE_RADIUS } from '../data/constants.ts';
@@ -40,7 +40,7 @@ export class ResourceNode {
   }
 
   /** Canvas にバイオーム別アイコンを描画 */
-  render(ctx: CanvasRenderingContext2D, camera: Camera): void {
+  render(ctx: CanvasRenderingContext2D, camera: Camera, currentTimeOfDay?: TimeOfDay): void {
     const screen = camera.worldToScreen(this.data.position.x, this.data.position.y);
     const itemDef = this.getItemDef();
     const x = screen.x;
@@ -53,12 +53,30 @@ export class ResourceNode {
       return;
     }
 
-    ctx.globalAlpha = 0.95;
+    // 時間帯制限: 対象外の時間帯は半透明 + 点線枠
+    const isTimeRestricted = currentTimeOfDay && itemDef?.timeRestriction && itemDef.timeRestriction !== currentTimeOfDay;
+
+    if (isTimeRestricted) {
+      ctx.globalAlpha = 0.15;
+    } else {
+      ctx.globalAlpha = 0.95;
+    }
 
     if (itemDef) {
       this.drawBiomeIcon(ctx, x, y, itemDef);
     } else {
       this.drawDefaultNode(ctx, x, y);
+    }
+
+    if (isTimeRestricted) {
+      ctx.globalAlpha = 0.4;
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = '#AAAAAA';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x, y, RESOURCE_NODE_RADIUS + 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     ctx.globalAlpha = 1.0;

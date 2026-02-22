@@ -4,6 +4,8 @@
 
 import type { Chunk, Point, GatheringState, FameState, DaimyoDefinition } from '../data/types.ts';
 import { getRankDef } from '../systems/fame-system.ts';
+import type { OverlayColor } from '../systems/day-night-system.ts';
+import type { DayNightSystem } from '../systems/day-night-system.ts';
 import { TileType } from '../data/types.ts';
 import { Camera } from './camera.ts';
 import { TileRenderer } from './tile-renderer.ts';
@@ -427,6 +429,45 @@ export class Renderer {
     this.ctx.beginPath();
     this.ctx.arc(plX, plY, 3, 0, Math.PI * 2);
     this.ctx.stroke();
+  }
+
+  /** 昼夜オーバーレイ描画 */
+  renderDayNightOverlay(color: OverlayColor): void {
+    if (color.a <= 0) return;
+    this.ctx.fillStyle = `rgba(${color.r}, ${color.g}, ${color.b}, ${color.a})`;
+    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  /** 時刻HUD描画 */
+  renderTimeHud(dayNight: DayNightSystem): void {
+    const state = dayNight.getState();
+    const timeStr = dayNight.getTimeString();
+    const label = dayNight.getTimeOfDayLabel();
+
+    const x = 10;
+    const y = 112;
+
+    // 背景
+    this.ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    this.ctx.fillRect(x - 4, y - 12, 150, 32);
+
+    // 日数 + 時間帯
+    this.ctx.fillStyle = '#FFD700';
+    this.ctx.font = '11px monospace';
+    this.ctx.fillText(`${state.dayCount}日目 ${timeStr} [${label}]`, x, y);
+
+    // 時間バー
+    const barWidth = 140;
+    const barHeight = 4;
+    const barX = x;
+    const barY = y + 8;
+    this.ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    this.ctx.fillRect(barX, barY, barWidth, barHeight);
+
+    // 現在時刻マーカー
+    const markerX = barX + barWidth * state.gameTime;
+    this.ctx.fillStyle = '#FFD700';
+    this.ctx.fillRect(markerX - 1, barY - 1, 3, barHeight + 2);
   }
 
   /** デバッグ情報を描画 */

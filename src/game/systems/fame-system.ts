@@ -8,11 +8,11 @@ import type { EventBus } from '../engine/event-bus.ts';
 /** 商人ランク定義 (累計名声でランクアップ) */
 export const MERCHANT_RANKS: MerchantRankDef[] = [
   { id: 'apprentice', name: '見習い', fameRequired: 0, maxDifficulty: 'E' },
-  { id: 'peddler', name: '行商人', fameRequired: 100, maxDifficulty: 'D' },
-  { id: 'merchant', name: '商人', fameRequired: 400, maxDifficulty: 'C' },
-  { id: 'wealthy', name: '豪商', fameRequired: 1000, maxDifficulty: 'B' },
-  { id: 'purveyor', name: '御用達', fameRequired: 2500, maxDifficulty: 'A' },
-  { id: 'grand', name: '大商人', fameRequired: 5000, maxDifficulty: 'S' },
+  { id: 'peddler', name: '行商人', fameRequired: 80, maxDifficulty: 'D' },
+  { id: 'merchant', name: '商人', fameRequired: 300, maxDifficulty: 'C' },
+  { id: 'wealthy', name: '豪商', fameRequired: 750, maxDifficulty: 'B' },
+  { id: 'purveyor', name: '御用達', fameRequired: 1800, maxDifficulty: 'A' },
+  { id: 'grand', name: '大商人', fameRequired: 3500, maxDifficulty: 'S' },
 ];
 
 /** ランクIDから定義を取得 */
@@ -75,5 +75,12 @@ export class FameSystem {
   /** お金 */
   getMoney(): number {
     return this.money;
+  }
+
+  /** 状態を復元 (ロード用) */
+  setState(fame: number, money: number, rankId: MerchantRankId): void {
+    this.fame = fame;
+    this.money = money;
+    this.rankId = rankId;
   }
 }

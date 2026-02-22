@@ -136,7 +136,7 @@ export class DaimyoNpc {
   }
 
   /** インタラクションヒントを描画 */
-  renderInteractHint(ctx: CanvasRenderingContext2D, camera: Camera): void {
+  renderInteractHint(ctx: CanvasRenderingContext2D, camera: Camera, isNight = false): void {
     const screen = camera.worldToScreen(this.worldPos.x, this.worldPos.y);
 
     // パルスする「話す」ヒント
@@ -146,10 +146,11 @@ export class DaimyoNpc {
     ctx.globalAlpha = pulse;
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
     ctx.font = '11px sans-serif';
-    const text = '[Space] 話す';
+    const text = isNight ? '城門閉鎖中' : '[Space] 話す';
+    const textColor = isNight ? '#FF9800' : '#FFC107';
     const tw = ctx.measureText(text).width;
     ctx.fillRect(screen.x - tw / 2 - 4, screen.y + 20, tw + 8, 16);
-    ctx.fillStyle = '#FFC107';
+    ctx.fillStyle = textColor;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, screen.x, screen.y + 28);

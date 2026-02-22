@@ -60,6 +60,7 @@ export interface ItemDefinition {
   regenTime: number;
   description: string;
   color: string;
+  timeRestriction?: TimeOfDay;
 }
 
 /** 資源ノードデータ */
@@ -298,6 +299,49 @@ export interface FameState {
   rankId: MerchantRankId;
 }
 
+// ── 昼夜サイクル ─────────────────────────────────
+
+/** 時間帯 */
+export type TimeOfDay = 'night' | 'dawn' | 'day' | 'dusk';
+
+/** 昼夜状態 */
+export interface DayNightState {
+  gameTime: number;    // 0.0〜1.0
+  dayCount: number;
+  timeOfDay: TimeOfDay;
+}
+
+// ── セーブ/ロード ─────────────────────────────────
+
+/** セーブデータ */
+export interface SaveData {
+  version: number;
+  timestamp: number;
+  playTime: number;
+  seed: number;
+  playerX: number;
+  playerY: number;
+  playerStamina: number;
+  playerDirection: Direction;
+  inventory: InventoryState;
+  fame: number;
+  money: number;
+  rankId: MerchantRankId;
+  daimyoStates: DaimyoState[];
+  gameTime: number;
+  dayCount: number;
+}
+
+/** セーブスロット情報 (一覧表示用) */
+export interface SaveSlotInfo {
+  slot: number;
+  exists: boolean;
+  timestamp?: number;
+  playTime?: number;
+  rankId?: MerchantRankId;
+  dayCount?: number;
+}
+
 /** イベント型マップ */
 export interface GameEventMap {
   'player:move': { position: Point; direction: Direction };
@@ -322,4 +366,10 @@ export interface GameEventMap {
   'fame:changed': FameState;
   'rank:up': { newRank: MerchantRankDef; oldRank: MerchantRankDef };
   'ui:open-daimyo': { daimyoId: string };
+  'daynight:changed': DayNightState;
+  'daynight:night': { dayCount: number };
+  'save:autosave': undefined;
+  'save:complete': { slot: number };
+  'load:complete': { slot: number };
+  'game:ending': { playTime: number; dayCount: number; fame: number; money: number; rankName: string };
 }

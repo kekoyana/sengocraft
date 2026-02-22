@@ -2,14 +2,16 @@
 // SengoCraft - メニュー画面 (ポーズメニュー)
 // ============================================================
 
-import { useState } from 'react';
+import { useState, memo } from 'react';
 
 interface MenuScreenProps {
   onResume: () => void;
+  onSave: () => void;
+  onLoad: () => void;
   onReturnToTitle: () => void;
 }
 
-export function MenuScreen({ onResume, onReturnToTitle }: MenuScreenProps) {
+export const MenuScreen = memo(function MenuScreen({ onResume, onSave, onLoad, onReturnToTitle }: MenuScreenProps) {
   const [confirmQuit, setConfirmQuit] = useState(false);
 
   return (
@@ -20,6 +22,8 @@ export function MenuScreen({ onResume, onReturnToTitle }: MenuScreenProps) {
         {!confirmQuit ? (
           <div style={menuListStyle}>
             <MenuButton label="ゲームに戻る" onClick={onResume} />
+            <MenuButton label="セーブ" onClick={onSave} />
+            <MenuButton label="ロード" onClick={onLoad} />
             <MenuButton
               label="タイトルに戻る"
               onClick={() => setConfirmQuit(true)}
@@ -44,7 +48,7 @@ export function MenuScreen({ onResume, onReturnToTitle }: MenuScreenProps) {
       </div>
     </div>
   );
-}
+});
 
 function MenuButton({
   label,

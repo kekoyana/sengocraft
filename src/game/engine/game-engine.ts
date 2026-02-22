@@ -2,13 +2,14 @@
 // SengoCraft - メインゲームエンジン
 // ============================================================
 
-import type { Chunk, CraftRecipe, CraftStation, NotificationMessage, DaimyoState, FameState, Quest } from '../data/types.ts';
+import type { Chunk, CraftRecipe, CraftStation, NotificationMessage, DaimyoState, FameState, Quest, SaveData, TimeOfDay } from '../data/types.ts';
 import {
   TILE_SIZE,
   WORLD_WIDTH_TILES,
   WORLD_HEIGHT_TILES,
   NOTIFICATION_DURATION,
   CHUNK_SIZE,
+  ENDING_RANK_ID,
 } from '../data/constants.ts';
 import { Camera } from './camera.ts';
 import { Renderer } from './renderer.ts';
@@ -25,6 +26,7 @@ import { GatheringSystem } from '../systems/gathering-system.ts';
 import { CraftingSystem } from '../systems/crafting-system.ts';
 import { QuestSystem } from '../systems/quest-system.ts';
 import { FameSystem } from '../systems/fame-system.ts';
+import { DayNightSystem } from '../systems/day-night-system.ts';
 import type { CraftCheckResult } from '../systems/crafting-system.ts';
 import type { WorldManager } from '../world/world-manager.ts';
 import { DAIMYO_LIST } from '../world/japan-template.ts';
@@ -61,6 +63,11 @@ export class GameEngine {
   private daimyoNpcs: DaimyoNpc[] = [];
   private nearbyDaimyo: DaimyoNpc | null = null;
 
+  // Phase 8: 昼夜サイクル・セーブ/ロード
+  readonly dayNightSystem: DayNightSystem;
+  private playTime = 0;
+  private wasNight = false;
+
   /** ワールドマネージャー */
   private worldManager: WorldManager | null = null;
 
@@ -87,6 +94,7 @@ export class GameEngine {
     this.craftingSystem = new CraftingSystem();
     this.questSystem = new QuestSystem();
     this.fameSystem = new FameSystem();
+    this.dayNightSystem = new DayNightSystem();
 
     // 大名NPCを生成
     this.daimyoNpcs = DAIMYO_LIST.map((d) => new DaimyoNpc(d));
@@ -102,12 +110,24 @@ export class GameEngine {
       });
     });
 
-    // ランクアップ通知
+    // ランクアップ通知 + エンディング判定
     this.eventBus.on('rank:up', ({ newRank }) => {
       this.eventBus.emit('notification', {
         text: `ランクアップ！ → ${newRank.name}`,
         color: '#FFD700',
       });
+
+      if (newRank.id === ENDING_RANK_ID) {
+        const dnState = this.dayNightSystem.getState();
+        const fameState = this.fameSystem.getState();
+        this.eventBus.emit('game:ending', {
+          playTime: this.playTime,
+          dayCount: dnState.dayCount,
+          fame: fameState.fame,
+          money: fameState.money,
+          rankName: newRank.name,
+        });
+      }
     });
 
     // 初期依頼を生成
@@ -204,6 +224,64 @@ export class GameEngine {
     return true;
   }
 
+  // ── セーブ/ロードAPI ─────────────────────────────────────
+
+  /** プレイ時間を取得 */
+  getPlayTime(): number {
+    return this.playTime;
+  }
+
+  /** 現在の状態からセーブデータを生成 */
+  getSaveData(): SaveData {
+    const dnState = this.dayNightSystem.getState();
+    const fameState = this.fameSystem.getState();
+    return {
+      version: 1,
+      timestamp: Date.now(),
+      playTime: this.playTime,
+      seed: this.worldManager?.seed ?? 42,
+      playerX: this.player.data.position.x,
+      playerY: this.player.data.position.y,
+      playerStamina: this.player.data.stamina,
+      playerDirection: this.player.data.direction,
+      inventory: this.inventory.getState(),
+      fame: fameState.fame,
+      money: fameState.money,
+      rankId: fameState.rankId,
+      daimyoStates: this.questSystem.getAllDaimyoStates(),
+      gameTime: dnState.gameTime,
+      dayCount: dnState.dayCount,
+    };
+  }
+
+  /** セーブデータからゲーム状態を復元 */
+  loadSaveData(data: SaveData): void {
+    // プレイヤー
+    this.player.data.position.x = data.playerX;
+    this.player.data.position.y = data.playerY;
+    this.player.data.stamina = data.playerStamina;
+    this.player.data.direction = data.playerDirection;
+    this.camera.followTarget(this.player.data.position);
+
+    // システム状態
+    this.inventory.setState(data.inventory);
+    this.fameSystem.setState(data.fame, data.money, data.rankId);
+    this.questSystem.setState(data.daimyoStates);
+    this.dayNightSystem.setState(data.gameTime, data.dayCount);
+    this.playTime = data.playTime;
+    this.wasNight = this.dayNightSystem.getState().timeOfDay === 'night';
+  }
+
+  /** ワールドシードを取得 */
+  getWorldSeed(): number {
+    return this.worldManager?.seed ?? 42;
+  }
+
+  /** 現在の時間帯を取得 */
+  getCurrentTimeOfDay(): TimeOfDay {
+    return this.dayNightSystem.getTimeOfDay();
+  }
+
   // ── 更新・描画 ─────────────────────────────────────────
 
   private update = (dt: number): void => {
@@ -246,23 +324,33 @@ export class GameEngine {
       // インタラクトキー → 大名NPCまたは採集
       if (input.interact && this.interactCooldown <= 0) {
         this.interactCooldown = 0.3;
+        const currentTimeOfDay = this.dayNightSystem.getTimeOfDay();
 
-        // 大名NPCが近くにいれば依頼画面を開く
+        // 大名NPCが近くにいれば依頼画面を開く (夜間は不可)
         if (this.nearbyDaimyo) {
-          this.eventBus.emit('ui:open-daimyo', {
-            daimyoId: this.nearbyDaimyo.def.id,
-          });
+          if (currentTimeOfDay === 'night') {
+            this.eventBus.emit('notification', {
+              text: '城門が閉まっている…朝を待とう',
+              color: '#FF9800',
+            });
+          } else {
+            this.eventBus.emit('ui:open-daimyo', {
+              daimyoId: this.nearbyDaimyo.def.id,
+            });
+          }
         } else {
           // 資源ノードで採集開始
           const nearestNode = this.gatheringSystem.findNearestNode(
             this.player.data.position,
-            this.resourceNodes
+            this.resourceNodes,
+            currentTimeOfDay
           );
           if (nearestNode) {
             this.gatheringSystem.startGathering(
               nearestNode,
               this.player,
-              this.eventBus
+              this.eventBus,
+              currentTimeOfDay
             );
           }
         }
@@ -307,6 +395,22 @@ export class GameEngine {
 
     // 依頼タイマー更新
     this.questSystem.update(dt, this.eventBus);
+
+    // 昼夜更新
+    const timeChanged = this.dayNightSystem.update(dt);
+    if (timeChanged) {
+      const dnState = this.dayNightSystem.getState();
+      this.eventBus.emit('daynight:changed', dnState);
+      // 夜に入ったらオートセーブイベント
+      if (dnState.timeOfDay === 'night' && !this.wasNight) {
+        this.eventBus.emit('daynight:night', { dayCount: dnState.dayCount });
+        this.eventBus.emit('save:autosave', undefined);
+      }
+      this.wasNight = dnState.timeOfDay === 'night';
+    }
+
+    // プレイ時間加算
+    this.playTime += dt;
 
     // タイルアニメーション更新
     this.renderer.tickTiles(dt);
@@ -356,8 +460,9 @@ export class GameEngine {
     this.renderer.renderChunks(this.loadedChunks);
 
     // 資源ノード描画
+    const currentTimeOfDay = this.dayNightSystem.getTimeOfDay();
     for (const node of this.resourceNodes) {
-      node.render(this.renderer.getContext(), this.camera);
+      node.render(this.renderer.getContext(), this.camera, currentTimeOfDay);
     }
 
     // 大名NPC描画
@@ -367,7 +472,8 @@ export class GameEngine {
 
     // 近くの大名にインタラクションヒント
     if (this.nearbyDaimyo && !this.gatheringSystem.isGathering()) {
-      this.nearbyDaimyo.renderInteractHint(this.renderer.getContext(), this.camera);
+      const isNight = currentTimeOfDay === 'night';
+      this.nearbyDaimyo.renderInteractHint(this.renderer.getContext(), this.camera, isNight);
     }
 
     // プレイヤー描画
@@ -383,12 +489,16 @@ export class GameEngine {
     if (!this.gatheringSystem.isGathering()) {
       const nearest = this.gatheringSystem.findNearestNode(
         this.player.data.position,
-        this.resourceNodes
+        this.resourceNodes,
+        currentTimeOfDay
       );
       if (nearest) {
         this.renderer.renderNodeHighlight(nearest);
       }
     }
+
+    // 昼夜オーバーレイ
+    this.renderer.renderDayNightOverlay(this.dayNightSystem.getOverlayColor());
 
     // タッチUI描画
     this.renderer.renderTouchUI(this.touchProvider);
@@ -403,6 +513,9 @@ export class GameEngine {
       this.inventory.getState().maxSlots
     );
     this.renderer.renderFameHud(this.fameSystem.getState());
+
+    // 時刻HUD
+    this.renderer.renderTimeHud(this.dayNightSystem);
 
     // ミニマップ
     this.renderer.renderMinimap(

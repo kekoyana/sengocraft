@@ -112,4 +112,12 @@ export class Inventory {
   getUsedSlots(): number {
     return this.state.slots.filter((s) => s !== null).length;
   }
+
+  /** 状態を復元 (ロード用) */
+  setState(state: InventoryState): void {
+    this.state = {
+      slots: state.slots.map((s) => (s ? { ...s } : null)),
+      maxSlots: state.maxSlots,
+    };
+  }
 }
